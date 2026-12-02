@@ -26,7 +26,7 @@ build/plume-dk.prg: $(SRC) src/strings.h src/charmap.h
 
 build/plume-hu.prg: $(SRC) src/strings.h src/charmap.h
 	@mkdir -p build/hu
-	cl65 -t c64 -O -Or -Cl -DLANG_EN -DKBD_HU -o $@ -m build/plume-hu.map --obj-path build/hu -Wl -D,__HIMEM__=0xC000 -Wl -D,__STACKSIZE__=0x200 $(SRC)
+	cl65 -t c64 -O -Or -Cl -DLANG_EN -DKBD_HU -o $@ -m build/plume-hu.map --obj-path build/hu -Wl -D,__HIMEM__=0xC000 -Wl -D,__STACKSIZE__=0x180 $(SRC)
 
 build/plume-%.crt: build/plume-%.prg crt.s crt.cfg tools/mkcrt.py
 	ca65 -D PRG_PAGES=$(PAGES) -o build/crt-$*.o crt.s

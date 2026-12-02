@@ -15,7 +15,9 @@
 - **Gras, italique, souligné**, à la frappe ou sur une sélection.
 - **Accents français**, æ ø å danois et á é í ó ö ő ú ü ű hongrois, à l'écran, dans le texte et sur papier.
 - **Sélection à la souris, couper, copier, coller, rechercher.**
-- **Documents jusqu'à 20 000 caractères**, enregistrés sur le lecteur 8.
+- **Documents jusqu'à 20 000 caractères**, enregistrés sur le lecteur 8. La liste *Ouvrir* défile par pages de 15 documents (*Suite…* / *Début*).
+- **Enregistrer en texte** : un fichier `.TXT` en UTF-8, lisible sur un PC ; la mise en forme est perdue (Plume prévient avant).
+- **Quatre thèmes de couleurs** : *Style → Thèmes* ou `CTRL` + `←`.
 - **Impression sur Commodore MPS-803 / MPS-801** (périphérique 4), marges A4 de 3 cm :
   - *Graphique* : exactement ce qui est à l'écran, accents et styles compris ;
   - *Texte* : les caractères de l'imprimante, plus rapide, sans accents ;
@@ -44,6 +46,7 @@
 | `F3` / `F5` / `F7` | Gras / italique / souligné |
 | `F2` / `F4` / `F6` | Copier / coller / couper |
 | `F8` | Rechercher le suivant |
+| `CTRL` + `←` | Thème de couleurs suivant |
 | `RUN/STOP` | Annuler une sélection ou une boîte de dialogue |
 
 ### Édition danoise
@@ -90,6 +93,7 @@ Sans souris, par exemple sur un C64 d'origine avec une Kung Fu Flash, un joystic
 | Édition hongroise (2.2) | Testée dans VICE 3.7.1 et 3.10 : les 18 lettres á é í ó ö ő ú ü ű et leurs majuscules à l'écran et sur la MPS-803 émulée ; pas encore essayée sur un vrai C64 par des utilisateurs hongrois |
 | Édition hongroise (2.3 HU) | Pointeur masqué à l'arrêt testé dans VICE 3.10 : option désactivée par défaut, flèche effacée après 4 s, rétablie au clic |
 | Toutes les éditions (2.4) | Correctifs de Norbert testés dans VICE 3.10 : plus de touche perdue, impression identique à la 2.3 |
+| Toutes les éditions (2.5) | Ajouts de mkckOner testés dans VICE 3.10 : fichier texte UTF-8 vérifié, Ouvrir avec 20 documents, thèmes, impression identique à la 2.4 |
 
 ## Édition REU de Norbert, pour le C64 Ultimate
 
@@ -142,7 +146,9 @@ Les cartouches sont dans `build/plume-fr.crt`, `build/plume-en.crt`, `build/plum
 - **Bold, italic, underline**, while typing or on a selection.
 - **Accented characters** (French, Danish æ ø å, Hungarian á é í ó ö ő ú ü ű) on screen, in the text and on paper.
 - **Mouse selection, cut, copy, paste, find.**
-- **Documents up to 20,000 characters**, saved on drive 8.
+- **Documents up to 20,000 characters**, saved on drive 8. The *Open* list shows 15 documents per page (*More…* / *Back*).
+- **Save as text**: a UTF-8 `.TXT` file you can read on a PC; formatting is lost (Plume asks first).
+- **Four colour themes**: *Style → Themes* or `CTRL` + `←`.
 - **Printing on a Commodore MPS-803 / MPS-801** (device 4), with 3 cm margins on A4:
   - *Graphics*: exactly what is on screen, accents and styles included;
   - *Text*: the printer's own characters, faster, without accents;
@@ -161,13 +167,13 @@ Les cartouches sont dans `build/plume-fr.crt`, `build/plume-en.crt`, `build/plum
 
 Since version 2.3 HU, the `?` menu offers **Hide idle pointer**: the arrow disappears after 4 seconds without movement, so it no longer hides the text, and comes back on the first move or click. The option is off at startup; a `*` marks it when it is on. Idea and code by **mkckOner**.
 
-Keys: `F1` save, `F3`/`F5`/`F7` bold/italic/underline, `F2`/`F4`/`F6` copy/paste/cut, `F8` find next, `RUN/STOP` cancels. Accented letters use `C=` plus a letter (see the table above): `C=`+`E` gives é, `C=`+`A` gives à, `C=`+`C` gives ç. In every edition, `C=`+`-` types an underscore `_`.
+Keys: `F1` save, `F3`/`F5`/`F7` bold/italic/underline, `F2`/`F4`/`F6` copy/paste/cut, `F8` find next, `CTRL`+`←` next colour theme, `RUN/STOP` cancels. Accented letters use `C=` plus a letter (see the table above): `C=`+`E` gives é, `C=`+`A` gives à, `C=`+`C` gives ç. In every edition, `C=`+`-` types an underscore `_`.
 
 No mouse? A joystick in port 2 (or port 1) moves the pointer: one pixel per frame for precise aiming, then faster while you hold it. Fire clicks; hold fire while moving to select text. Port 2 is better: port 1 shares its wires with the keyboard, so Plume ignores the keyboard while a port 1 joystick is moving.
 
 ## Tested on
 
-A Commodore 64 Ultimate (firmware 1.1.0) at 1 MHz and 64 MHz with a real MPS-803, and VICE 3.10. Also tested on an original C64 with a Kung Fu Flash 2 and joysticks (version 2.0). The Danish edition (2.1) has been tested in VICE so far; feedback from Danish users is welcome. The Hungarian edition (2.2) has also only been tested in VICE so far (screen and emulated MPS-803); feedback from Hungarian users is welcome.
+A Commodore 64 Ultimate (firmware 1.1.0) at 1 MHz and 64 MHz with a real MPS-803, and VICE 3.10. Also tested on an original C64 with a Kung Fu Flash 2 and joysticks (version 2.0). The Danish edition (2.1) has been tested in VICE so far; feedback from Danish users is welcome. The Hungarian edition (2.2) has also only been tested in VICE so far (screen and emulated MPS-803); feedback from Hungarian users is welcome. The 2.5 additions by mkckOner (text export, paged Open list, themes) have been tested in VICE.
 
 ## Norbert's REU edition, for the C64 Ultimate
 

@@ -69,6 +69,10 @@ extern const unsigned char font_width[];
 #define filename  ((char *)0x038D)              /* 17, PETSCII */
 #define statusbuf ((char *)0x039E)              /* 40 : barre d'etat */
 #define inputbuf  ((char *)0x03C6)              /* 40 : saisie, jusqu'a $03ED */
+/* $0400-$07FF : ecran texte du KERNAL, inutilise (l'ecran est en $E000).
+   Le tampon d'impression y vit, ce qui libere autant de RAM programme. */
+#define OUTBUF    ((unsigned char *)0x0540)
+#define OUTBUFSZ  (PRINT_CARDS_ * 8 + 3)        /* $0540-$0722 */
 
 /* Boite aux lettres de test (VICE ou API du C64 Ultimate) :
    1 = clic en x, y ; 4 = clic avec extension de la selection ;
@@ -76,15 +80,28 @@ extern const unsigned char font_width[];
    en $E000, jusqu'a ce que l'outil remette 0. */
 #define MAILBOX   ((volatile unsigned char *)0x02A7)
 
-/* Couleurs : fond (4 bits bas) et encre (4 bits hauts). */
-#define COL_PAGE   0x01
-#define COL_BAR    0x0F
-#define COL_MARGIN 0x0C
+/* Couleurs : fond (4 bits bas) et encre (4 bits hauts).
+   Jeux de couleurs (d'apres nmakk/plume64), CTRL + fleche gauche ou menu
+   Style : page, barres, marges, bord, fleche. Le curseur prend l'encre de la page. */
+#define NTHEMES 4
+/* page, barres, marges, bord, fleche, curseur texte */
+static const unsigned char themes[NTHEMES][6] = {
+    { 0x01, 0x0F, 0x0C, COLOR_GRAY1, COLOR_BLACK, COLOR_BLUE },       /* noir sur blanc */
+    { 0xD0, 0x0D, 0x0B, COLOR_BLACK, COLOR_WHITE, COLOR_LIGHTGREEN }, /* vert sur noir */
+    { 0xE6, 0x6E, 0x06, COLOR_LIGHTBLUE, COLOR_WHITE, COLOR_LIGHTBLUE }, /* bleu Commodore */
+    { 0x70, 0x07, 0x0B, COLOR_BLACK, COLOR_WHITE, COLOR_YELLOW },     /* jaune sur noir */
+};
+unsigned char col[6];
+static unsigned char theme_no;
+
+#define COL_PAGE   col[0]
+#define COL_BAR    col[1]
+#define COL_MARGIN col[2]
 
 unsigned char text[MAXDOC];               /* exporte pour next_line_asm */
 /* Tampon d'impression : une ligne du mode Texte, ou la sortie d'une passe du
    mode Graphique. Libre autrement. */
-static unsigned char outbuf[PRINT_CARDS_ * 8 + 3];
+#define outbuf OUTBUF
 unsigned doclen;
 static unsigned nlines;
 static unsigned relayout_last;
@@ -94,6 +111,7 @@ static unsigned cursor;
 static unsigned anchor = NOSEL;
 static unsigned char style;
 static unsigned char dirty;
+static unsigned char doc_txt;                /* 1 : le document s'enregistre en texte seul */
 static unsigned cliplen;
 static unsigned char key;
 unsigned wrap_width = TEXT_W;
@@ -451,9 +469,9 @@ static void draw_status(void)
 #define NMENUS 5
 static const char *const menu_title[NMENUS] = { S_MENU0, S_MENU1, S_MENU2, S_MENU3, S_MENU4 };
 static const char *const menu_items[NMENUS][7] = {
-    { S_NEW, S_OPEN, S_SAVE, S_SAVEAS, 0 },
+    { S_NEW, S_OPEN, S_SAVE, S_SAVEAS, S_TXTSAVE, 0 },
     { S_CUT, S_COPY, S_PASTE, S_SELALL, S_FIND, S_FINDNEXT, 0 },
-    { S_PLAIN, S_BOLD, S_ITALIC, S_UNDERLINE, 0 },
+    { S_PLAIN, S_BOLD, S_ITALIC, S_UNDERLINE, S_THEMES, 0 },
     { S_PGRAPH, S_PTEXT, S_PWIDE, 0 },
 #ifdef KBD_HU
     { S_ABOUT, S_PTRHIDE, 0 },
@@ -462,9 +480,9 @@ static const char *const menu_items[NMENUS][7] = {
 #endif
 };
 static const char *const menu_keys[NMENUS][7] = {
-    { "", "", "F1", "", 0 },
+    { "", "", "F1", "", "", 0 },
     { "F6", "F2", "F4", "", "", "F8", 0 },
-    { "", "F3", "F5", "F7", 0 },
+    { "", "F3", "F5", "F7", "", 0 },
     { "", "", "", 0 },
 #ifdef KBD_HU
     { "", "", 0 },
@@ -509,6 +527,23 @@ static void redraw_all(void)
     draw_status();
     draw_text_area();
     place_cursor();
+}
+
+/* Applique le jeu de couleurs courant : page, barres, marges, bord, fleche
+   et curseur texte (bleu sur la page blanche, comme avant les themes). */
+static void set_theme(void)
+{
+    memcpy(col, themes[theme_no], 6);
+    VIC.bordercolor = col[3];
+    VIC.spr0_color = col[4];
+    VIC.spr1_color = col[5];
+}
+
+static void cycle_theme(void)
+{
+    if (++theme_no >= NTHEMES) theme_no = 0;
+    set_theme();
+    redraw_all();
 }
 
 static void panel(unsigned char row, unsigned char rows, unsigned x, unsigned w)
@@ -833,10 +868,102 @@ static unsigned char ask_filename(void)
     return 1;
 }
 
+/* Unicode des codes internes 128 a 179 (voir src/font_map.txt), d'apres
+   la table de nmakk/plume64. */
+static const unsigned ucode[53] = {
+    0xE0, 0xE2, 0xE4, 0xE7, 0xE9, 0xE8, 0xEA, 0xEB, 0xEE, 0xEF, 0xF4, 0xF6, 0xF9, 0xFB, 0xFC,
+    0xC0, 0xC2, 0xC7, 0xC9, 0xC8, 0xCA, 0xCB, 0xCE, 0xCF, 0xD4, 0xD9, 0xDB, 0xDC,
+    0x153, 0x152, 0xAB, 0xBB, 0xB0, 0x20AC, 0xE6, 0xF8, 0xE5, 0xC6, 0xD8, 0xC5,
+    0xE1, 0xC1, 0xED, 0xCD, 0xF3, 0xD3, 0xFA, 0xDA, 0x151, 0x150, 0x171, 0x170, 0xD6
+};
+
+/* Ecriture du fichier texte : UTF-8, fin de ligne LF, sans marqueurs. */
+static unsigned wlen;
+
+static void wput(unsigned char b)
+{
+    if (wlen >= OUTBUFSZ) { cbm_write(2, outbuf, wlen); wlen = 0; }
+    outbuf[wlen++] = b;
+}
+
+/* Cherche une mise en forme dans le document ; avec strip, l'enleve aussi de la
+   memoire : le document est alors exactement le fichier ecrit. */
+static unsigned char fmt_scan(unsigned char strip)
+{
+    unsigned p, w = 0;
+    unsigned char c, any = 0;
+    for (p = 0; p < doclen; ++p) {
+        c = text[p];
+        if (IS_MARK(c)) { any |= (unsigned char)(c & 7); continue; }
+        if (strip) text[w] = c;
+        ++w;
+    }
+    if (any && strip) {
+        doclen = w;
+        cursor = 0;
+        anchor = NOSEL;
+        top = 0;
+        layout_all();
+        style = style_before(0);
+    }
+    return any;
+}
+
+/* Texte seul : demande confirmation si une mise en forme serait perdue. */
+static void save_txt(void)
+{
+    unsigned p, u;
+    unsigned char c;
+    if (fmt_scan(0) && !message(S_SAVEAS, S_TXTLOSS, S_TXTASK, 1)) return;
+    strcpy(cmdname, "@0:");
+    strcat(cmdname, filename);
+    strcat(cmdname, ",S,W");
+    if (cbm_open(2, 8, 2, cmdname) == 0) {
+        wlen = 0;
+        for (p = 0; p < doclen; ++p) {
+            c = text[p];
+            if (IS_MARK(c)) continue;
+            if (c == CR) { wput('\n'); continue; }
+            if (c < 128) { wput(c); continue; }
+            if (c > 180) { wput('?'); continue; }
+            u = ucode[c - 128];
+            if (u < 0x800) {
+                wput((unsigned char)(0xC0 | (u >> 6)));
+                wput((unsigned char)(0x80 | (u & 0x3F)));
+            } else {
+                wput((unsigned char)(0xE0 | (u >> 12)));
+                wput((unsigned char)(0x80 | ((u >> 6) & 0x3F)));
+                wput((unsigned char)(0x80 | (u & 0x3F)));
+            }
+        }
+        if (wlen) cbm_write(2, outbuf, wlen);
+        cbm_close(2);
+    }
+    if (disk_status() >= 20) { show_disk_error(); return; }
+    fmt_scan(1);
+    doc_txt = 1;
+    dirty = 0;
+    redraw_all();
+}
+
+/* Enregistrer en texte : le nom prend l'extension .TXT s'il n'en a pas. */
+static void save_as_txt(void)
+{
+    unsigned char n;
+    if (!ask_filename()) return;
+    for (n = 0; filename[n] && filename[n] != '.'; ++n) { }
+    if (!filename[n]) {
+        if (n > 12) n = 12;
+        strcpy(filename + n, ".TXT");
+    }
+    save_txt();
+}
+
 /* Format PLM2 : "PLM2", longueur (2 octets), texte avec marqueurs. */
 static void save_doc(void)
 {
     unsigned char head[6];
+    if (doc_txt) { save_txt(); return; }
     if (!filename[0] && !ask_filename()) return;
     strcpy(cmdname, "@0:");
     strcat(cmdname, filename);
@@ -862,6 +989,7 @@ static void new_doc(void)
     top = 0;
     style = 0;
     dirty = 0;
+    doc_txt = 0;
     filename[0] = 0;
     layout_all();
 }
@@ -914,47 +1042,78 @@ static void load_named(void)
     anchor = NOSEL;
     top = 0;
     dirty = 0;
+    doc_txt = 0;
     layout_all();
     style = style_before(0);
 }
 
 #define MAXFILES 15
+#define DLG_ROWS 8                             /* rangees de la liste quand elle tient sur plusieurs pages */
 
-static void open_doc(void)
+/* Remplit names avec la page de l'annuaire qui commence a l'entree off et
+   renvoie le nombre de noms lus ; more dit s'il reste des documents apres.
+   Le disque est relu a chaque page, ce qui evite de garder tous les noms. */
+static unsigned char list_page(unsigned off, unsigned char *more)
 {
     struct cbm_dirent e;
-    unsigned char count = 0, i, sel = 255, rows;
-    char *shown = inputbuf;
-    if (dirty && !message(S_OPEN, S_LOSE, 0, 1)) return;
+    unsigned k = 0;
+    unsigned char n = 0;
+    *more = 0;
     if (cbm_opendir(1, 8) == 0) {
-        while (count < MAXFILES && !cbm_readdir(1, &e)) {
-            if (e.type == CBM_T_SEQ) { io_hide(); strcpy(names[count++], e.name); io_show(); }
+        while (!cbm_readdir(1, &e)) {
+            if (e.type != CBM_T_SEQ) continue;
+            if (k++ < off) continue;
+            if (n == MAXFILES) { *more = 1; break; }   /* une page de plus */
+            io_hide();
+            strcpy(names[n++], e.name);
+            io_show();
         }
         cbm_closedir(1);
     }
-    if (!count) {
+    return n;
+}
+
+static void open_doc(void)
+{
+    unsigned char sel = 255, i, rows, brow, shown, more = 0, cancel = 0, turn = 0;
+    unsigned off = 0;
+    if (dirty && !message(S_OPEN, S_LOSE, 0, 1)) return;
+    shown = list_page(off, &more);
+    if (!shown) {
         if (disk_status() >= 20) show_disk_error(); else message(S_OPEN, S_NOFILES, 0, 0);
         return;
     }
-    rows = (unsigned char)((count + 1) / 2);
-    panel(4, (unsigned char)(rows + 6), DLG_X, DLG_W);
-    put_text(DLG_X + 16, 5, S_PICK, BOLD);
-    for (i = 0; i < count; ++i) {
-        io_hide();
-        strcpy(shown, names[i]);
-        io_show();
-        petscii_to_text(shown, shown);
-        put_text(DLG_X + 16 + (i & 1) * 112, (unsigned char)(7 + i / 2), shown, 0);
-    }
-    button(BTN_CANCEL_X, (unsigned char)(8 + rows), S_CANCEL);
-    while (sel == 255) {
-        poll_mouse();
-        key = read_key();
-        if (key == 3 || on_button(BTN_CANCEL_X, (unsigned char)(8 + rows))) break;
-        if (clicked && mouse_y / 8 >= 7 && mouse_y / 8 < 7 + rows) {
-            i = (unsigned char)((mouse_y / 8 - 7) * 2 + (mouse_x >= DLG_X + 128));
-            if (i < count) sel = i;
+    while (!cancel && sel == 255) {
+        turn = 0;
+        rows = (unsigned char)(more || off ? DLG_ROWS : (shown + 1) / 2);
+        brow = (unsigned char)(8 + rows);
+        panel(4, (unsigned char)(rows + 6), DLG_X, DLG_W);
+        put_text(DLG_X + 16, 5, S_PICK, BOLD);
+        for (i = 0; i < shown; ++i) {
+            io_hide();
+            strcpy(inputbuf, names[i]);
+            io_show();
+            petscii_to_text(inputbuf, inputbuf);
+            put_text(DLG_X + 16 + (i & 1) * 112, (unsigned char)(7 + i / 2), inputbuf, 0);
         }
+        button(BTN_CANCEL_X, brow, S_CANCEL);
+        if (more || off) button(BTN_OK_X, brow, more ? S_MORE : S_BACK);
+        for (;;) {
+            poll_mouse();
+            key = read_key();
+            if (key == 3 || on_button(BTN_CANCEL_X, brow)) { cancel = 1; break; }
+            if ((more || off) && (on_button(BTN_OK_X, brow) || key == 0x1D)) {
+                off = more ? off + MAXFILES : 0;
+                turn = 1;
+                break;
+            }
+            if (clicked && mouse_y / 8 >= 7 && mouse_y / 8 < 7 + rows) {
+                i = (unsigned char)((mouse_y / 8 - 7) * 2 + (mouse_x >= DLG_X + 128));
+                if (i < shown) sel = i;
+                break;
+            }
+        }
+        if (turn) shown = list_page(off, &more);
     }
     if (sel != 255) {
         io_hide();
@@ -983,7 +1142,12 @@ static void open_doc(void)
    elle partage donc la place de outbuf. rows, lui, vit en meme temps que
    outbuf (emit_pass), il garde la sienne. */
 #define strip outbuf
-static unsigned char rows[14][PRINT_CARDS];
+/* Rangees a imprimer : 14 lignes de 60 cartes (840 octets), sous les E/S en
+   $D000, a la place de oldstart : cette table ne sert qu'a relayout, que
+   l'impression n'appelle jamais. ($EF40 etait dans le bitmap, qui va de $E000
+   a $FF3F : l'ecran se brouillait pendant l'impression.) On masque les E/S le
+   temps d'y acceder (io_hide). */
+#define rows ((unsigned char (*)[PRINT_CARDS])0xD000)
 static unsigned char pending;
 static unsigned char print_ok;
 
@@ -1008,6 +1172,7 @@ static void emit_pass(void)
 {
     unsigned char card, mask, r, b, *o = outbuf;
     *o++ = 8;
+    io_hide();
     for (card = 0; card < PRINT_CARDS; ++card) {
         for (mask = 0x80; mask; mask >>= 1) {
             b = 0x80;
@@ -1017,10 +1182,11 @@ static void emit_pass(void)
             *o++ = b;
         }
     }
-    *o++ = CR;
-    pr_send(outbuf, (unsigned)(o - outbuf));
     pending -= 7;
     memmove(rows[0], rows[7], pending * PRINT_CARDS);
+    io_show();
+    *o++ = CR;
+    pr_send(outbuf, (unsigned)(o - outbuf));
 }
 
 static void print_graphics(void)
@@ -1031,7 +1197,7 @@ static void print_graphics(void)
     wrap_width = PRINT_W;
     while (print_ok && !stop_pressed()) {
         n = next_line(p, st);
-        memset(strip, 0, sizeof strip);
+        memset(strip, 0, OUTBUFSZ);
         gbase = (unsigned)strip;
         x = PRINT_LEFT;
         for (q = p; q < n; ++q) {
@@ -1045,9 +1211,11 @@ static void print_graphics(void)
             x += CW(c, st);
         }
         st = next_style;
+        io_hide();
         for (r = 0; r < 8; ++r) {
             for (card = 0; card < PRINT_CARDS; ++card) rows[pending + r][card] = strip[card * 8 + r];
         }
+        io_show();
         pending += 8;
         while (pending >= 7) emit_pass();
         if (n >= doclen) break;
@@ -1055,7 +1223,9 @@ static void print_graphics(void)
     }
     wrap_width = TEXT_W;
     if (pending) {
+        io_hide();
         memset(rows[pending], 0, (7 - pending) * PRINT_CARDS);
+        io_show();
         pending = 7;
         emit_pass();
     }
@@ -1399,6 +1569,7 @@ static void do_menu(unsigned char m, unsigned char item)
         if (item == 1) open_doc();
         if (item == 2) save_doc();
         if (item == 3 && ask_filename()) save_doc();
+        if (item == 4) save_as_txt();
         break;
     case 1:
         if (item == 0) cut_selection();
@@ -1409,6 +1580,7 @@ static void do_menu(unsigned char m, unsigned char item)
         if (item == 5) find_next();
         break;
     case 2:
+        if (item == 4) { cycle_theme(); break; }
         apply_style(item ? (unsigned char)(1 << (item - 1)) : 0);
         break;
     case 3:
@@ -1599,6 +1771,7 @@ static void handle_key(unsigned char k)
     case 0x91: clear_selection(); move_vertical(-1); break;
     case 0x13: clear_selection(); cursor = lstart[line_of(cursor)]; break;
     case 3:    clear_selection(); return;
+    case 0x06: cycle_theme(); return;              /* CTRL + fleche gauche : jeu de couleurs suivant */
     case 0x85: save_doc(); return;
     case 0x86: apply_style(BOLD); return;
     case 0x87: apply_style(ITALIC); return;
@@ -1676,8 +1849,8 @@ void main(void)
     hu_last = 0xFF;                     /* aucune touche de la couche vue */
 #endif                            /* tampon cassette : pas remis a zero */
     gfx_init();
-    VIC.bordercolor = COLOR_GRAY1;
     sprites_init();
+    set_theme();
     mouse_install(&mouse_def_callbacks, mouse_static_stddrv);
     mouse_show();
     new_doc();
